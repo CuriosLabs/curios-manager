@@ -275,6 +275,12 @@ _generate_ssh_fido2_key() {
   echo -e "${BLUE}SSH FIDO2 Key Generation (ed25519-sk)${NC}"
   echo ""
 
+  # TODO: add support for ecdsa384-sk (sk-ecdsa-sha2-nistp384@openssh.com) once
+  # OpenSSH 10.7 is available on NixOS. Then check the YubiKey firmware version
+  # (via `ykman fido info`) to choose the key type: propose ecdsa384-sk on
+  # firmware >= 5.6 (ES384/P-384 support), and fall back to ed25519-sk on older
+  # firmware (Ed25519 supported since 5.2).
+
   # Check if ykman is available
   if ! available ykman; then
     echo -e "${RED}ykman is not installed on this system.${NC}"
