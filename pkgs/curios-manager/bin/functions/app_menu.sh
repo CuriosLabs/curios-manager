@@ -228,7 +228,7 @@ EOF
 
   # 2. Present the menu
   local CHOICES
-  CHOICES=$(printf "%s\n" "${GUM_OPTIONS[@]}" | gum choose --no-limit --selected="$SELECTED_STR" --header "Enable/Disable CuriOS Apps (Space to toggle):")
+  CHOICES=$(printf "%s\n" "${GUM_OPTIONS[@]}" | gum choose --no-limit --height 20 --selected="$SELECTED_STR" --header "Enable/Disable CuriOS Apps (Space to toggle):")
   local RET=$?
 
   if [ $RET -ne 0 ]; then
