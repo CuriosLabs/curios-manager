@@ -9,6 +9,7 @@
 #     --check            Check if a CuriOS update is available (returns 0 if update available).
 #     --upgrade          Download latest CuriOS and install it, upgrade nix packages..
 #     --pcr-check        TPM2 PCR integrity check (requires root).
+#     --save-config      Save /etc/nixos config files (modules.json, settings.nix, hardware-configuration.nix) to a tar archive in the current directory.
 #     -v, --verbose      Print more information.
 #     --version          Print version number and exit.
 #
@@ -52,6 +53,7 @@ ${GREY}OPTIONS:${NC}
   ${GREY}--add-pkg ${YELLOW}PKG_NAME${NC}          Add a NixOS package into '/etc/nixos/settings.nix', and update the system (--update is implied).
   ${GREY}--fresh-install ${YELLOW}DIR${NC}         Script to run once on a fresh install.
   ${GREY}--pcr-check${NC}                   TPM2 PCR integrity check: compare stable PCRs (0=firmware, 7=Secure Boot) against baseline. Requires root. Exit code 1 on mismatch.
+  ${GREY}--save-config${NC}               Save /etc/nixos/modules.json, settings.nix and hardware-configuration.nix into a tar archive in the current directory.
   ${GREY}-v, --verbose${NC}               Print more information.
   ${GREY}--version${NC}                   Print version number and exit.
 
@@ -85,6 +87,9 @@ ${GREY}EXAMPLES:${NC}
     ${GREY}sudo curios-update --pcr-check${NC}
   After a LEGITIMATE PCR 0/7 change (firmware update, dbx/MOK update), re-create the baseline:
     ${GREY}sudo rm /var/lib/curios/pcr-baseline && sudo curios-update --pcr-check${NC}
+
+  Save current NixOS configuration to a tar archive in the current directory:
+    ${GREY}curios-update --save-config${NC}
 "
   exit 0
 }
@@ -103,6 +108,7 @@ ADD_PKG=0
 UPGRADE_SYSTEM=0
 FRESH_INSTALL=0
 PCR_CHECK=0
+SAVE_CONFIG=0
 NIX_CHANNEL_URL=""
 UPDATE_KEY=""
 UPDATE_VALUE=""
@@ -115,7 +121,7 @@ EXTRACTED_SOURCE_PATH=""
 SCRIPT_PATH="$(dirname "$0")"
 
 #------------- Scripts arguments parse options
-ARGS=$(getopt --longoptions="verbose,version,help,check,export,show-modules,search-modules:,nixos-option:,search-pkgs:,add-pkg:,update-module:,update,upgrade,fresh-install:,pcr-check" --options ":hvs" -- "$@")
+ARGS=$(getopt --longoptions="verbose,version,help,check,export,show-modules,search-modules:,nixos-option:,search-pkgs:,add-pkg:,update-module:,update,upgrade,fresh-install:,pcr-check,save-config" --options ":hvs" -- "$@")
 if [ $# -eq 0 ]; then
   usage
 fi
@@ -183,6 +189,10 @@ while true; do
     ;;
   --pcr-check)
     PCR_CHECK=1
+    shift
+    ;;
+  --save-config)
+    SAVE_CONFIG=1
     shift
     ;;
   --version)
@@ -317,6 +327,78 @@ pcr_check() {
     /run/current-system/sw/bin/logger -t curios-pcr "TPM2 PCRs check OK"
   fi
 
+}
+
+# Save /etc/nixos/modules.json, /etc/nixos/settings.nix and
+# /etc/nixos/hardware-configuration.nix into a tar archive named
+# '<hostname>-<variant_id>-<YYYYmmdd-HHMMSS>.tar' in the current directory.
+# hostname comes from networking.hostName, variant_id from system.nixos.variant_id.
+save_config() {
+  local hostname
+  local variant_id
+  local timestamp
+  local folder_name
+  local tmp_dir
+  local tar_name
+  local tar_path
+
+  # Get hostname and variant_id from NixOS options (raw values)
+  hostname=$(/run/current-system/sw/bin/nix-instantiate --eval --raw --expr '(import <nixpkgs/nixos> {}).config.networking.hostName' 2>/dev/null) || hostname="unknown"
+  variant_id=$(/run/current-system/sw/bin/nix-instantiate --eval --raw --expr '(import <nixpkgs/nixos> {}).config.system.nixos.variant_id' 2>/dev/null) || variant_id="unknown"
+
+  # Sanitize for use in a file name (replace '/' and spaces)
+  hostname="${hostname//\//_}"
+  hostname="${hostname// /_}"
+  variant_id="${variant_id//\//_}"
+  variant_id="${variant_id// /_}"
+
+  timestamp=$(date +%Y%m%d-%H%M%S)
+  folder_name="${hostname}-${variant_id}-${timestamp}"
+  tmp_dir="/tmp/${folder_name}"
+  tar_name="${folder_name}.tar"
+  tar_path="/tmp/${tar_name}"
+
+  echo -e "${GREEN}Saving CuriOS configuration...${NC}"
+  echo -e "  Hostname:   ${hostname}"
+  echo -e "  Variant ID: ${variant_id}"
+  echo -e "  Timestamp:  ${timestamp}"
+
+  # Create temp folder and copy config files
+  mkdir -p "$tmp_dir"
+
+  if [ -f "$CURIOS_MODULES_FILE" ]; then
+    cp "$CURIOS_MODULES_FILE" "$tmp_dir/"
+    echo -e "${GREEN}Copied $CURIOS_MODULES_FILE${NC}"
+  else
+    echo -e "${YELLOW}Warning: $CURIOS_MODULES_FILE not found, skipping.${NC}"
+  fi
+
+  if [ -f /etc/nixos/settings.nix ]; then
+    cp /etc/nixos/settings.nix "$tmp_dir/"
+    echo -e "${GREEN}Copied /etc/nixos/settings.nix${NC}"
+  else
+    echo -e "${YELLOW}Warning: /etc/nixos/settings.nix not found, skipping.${NC}"
+  fi
+
+  if [ -f /etc/nixos/hardware-configuration.nix ]; then
+    cp /etc/nixos/hardware-configuration.nix "$tmp_dir/"
+    echo -e "${GREEN}Copied /etc/nixos/hardware-configuration.nix${NC}"
+  else
+    echo -e "${YELLOW}Warning: /etc/nixos/hardware-configuration.nix not found, skipping.${NC}"
+  fi
+
+  # Create tar archive from the temp folder CONTENTS (files at archive root).
+  # Archiving the folder itself would nest it again when GUI extractors
+  # (cosmic-files, file-roller...) create a dir named after the archive.
+  tar -cf "$tar_path" -C "$tmp_dir" .
+  echo -e "${GREEN}Archive created: $tar_path${NC}"
+
+  # Copy archive to the current working directory (where curios-update was launched)
+  cp "$tar_path" "$PWD/$tar_name"
+  echo -e "${GREEN}Archive saved to: ${PWD}/${tar_name}${NC}"
+
+  # Cleanup temp files
+  rm -rf "$tmp_dir" "$tar_path"
 }
 
 # Export all NixOS options values from 'curios' to a JSON file
@@ -686,5 +768,10 @@ fi
 
 if [ $PCR_CHECK -eq 1 ]; then
   pcr_check
+  exit 0
+fi
+
+if [ $SAVE_CONFIG -eq 1 ]; then
+  save_config
   exit 0
 fi
