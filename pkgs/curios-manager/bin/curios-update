@@ -411,12 +411,10 @@ export_curios_modules() {
     return
   fi
 
-  # Backup existing file if it exists
-  if [ -f $CURIOS_MODULES_FILE ]; then
-    local backup_file
-    backup_file="$CURIOS_MODULES_FILE.$(date +%Y%m%d_%H%M%S).bak"
-    cp $CURIOS_MODULES_FILE "$backup_file"
-    echo -e "${BLUE}Backup created: ${backup_file}${NC}"
+  # Backup existing file if it exists (fixed name, overwritten on each export)
+  if [ -f "$CURIOS_MODULES_FILE" ]; then
+    cp "$CURIOS_MODULES_FILE" "${CURIOS_MODULES_FILE}.bak"
+    echo -e "${BLUE}Backup created: ${CURIOS_MODULES_FILE}.bak${NC}"
   fi
 
   local curios_current_options=""
@@ -599,7 +597,7 @@ upgrade_curios() {
     --exclude 'justfile' \
     --exclude 'settings.nix' \
     --exclude 'modules.json' \
-    --exclude 'modules.json.*.bak' \
+    --exclude 'modules.json*.bak' \
     --exclude 'shell-rpi.nix' \
     --exclude 'shell.nix' \
     "${EXTRACTED_SOURCE_PATH}/" /etc/nixos/
