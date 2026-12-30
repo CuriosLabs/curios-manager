@@ -21,7 +21,7 @@
 
 set -eu
 
-readonly SCRIPT_VERSION="0.63.1"
+readonly SCRIPT_VERSION="0.63.2"
 readonly CURIOS_MODULES_FILE="/etc/nixos/modules.json"
 #------------- Colors -------------#
 readonly RED="\033[31;1m"      # Red and bold
@@ -414,6 +414,7 @@ export_curios_modules() {
   # Backup existing file if it exists (fixed name, overwritten on each export)
   if [ -f "$CURIOS_MODULES_FILE" ]; then
     cp "$CURIOS_MODULES_FILE" "${CURIOS_MODULES_FILE}.bak"
+    chmod 0644 "${CURIOS_MODULES_FILE}.bak"
     echo -e "${BLUE}Backup created: ${CURIOS_MODULES_FILE}.bak${NC}"
   fi
 
