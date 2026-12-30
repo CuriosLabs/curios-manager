@@ -10,7 +10,7 @@ stdenvNoCC.mkDerivation rec {
     owner = "CuriosLabs";
     repo = "curios-manager";
     rev = version;
-    hash = "";
+    hash = "sha256-vyBRiZFG6odQLaD0WOi38oL6jqKQhe9iF7cZU7X+nrc=";
   };
 
   buildInputs = [
